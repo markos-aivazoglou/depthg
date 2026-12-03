@@ -8,7 +8,6 @@ import numpy as np
 import torch.multiprocessing
 import torch.nn as nn
 import torch.nn.functional as F
-import wget
 from PIL import Image
 from scipy.optimize import linear_sum_assignment
 from torch.utils.data import DataLoader
@@ -70,6 +69,7 @@ def load_model(model_type, data_dir):
         model = models.resnet50(pretrained=False)
         model_file = join(data_dir, 'imagenet_l2_3_0.pt')
         if not os.path.exists(model_file):
+            import wget
             wget.download("http://6.869.csail.mit.edu/fa19/psets19/pset6/imagenet_l2_3_0.pt",
                           model_file)
         model_weights = torch.load(model_file)
@@ -81,6 +81,7 @@ def load_model(model_type, data_dir):
         model = models.resnet50(pretrained=False)
         model_file = join(data_dir, 'densecl_r50_coco_1600ep.pth')
         if not os.path.exists(model_file):
+            import wget
             wget.download("https://cloudstor.aarnet.edu.au/plus/s/3GapXiWuVAzdKwJ/download",
                           model_file)
         model_weights = torch.load(model_file)
@@ -95,6 +96,7 @@ def load_model(model_type, data_dir):
         model = models.resnet50(pretrained=False)
         model_file = join(data_dir, 'moco_v2_800ep_pretrain.pth.tar')
         if not os.path.exists(model_file):
+            import wget
             wget.download("https://dl.fbaipublicfiles.com/moco/moco_checkpoints/"
                           "moco_v2_800ep/moco_v2_800ep_pretrain.pth.tar", model_file)
         checkpoint = torch.load(model_file)

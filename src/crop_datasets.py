@@ -13,8 +13,6 @@ from torch.utils.data import Dataset
 
 from pytorch_lightning import seed_everything
 
-from zoedepth.builder import build_model
-from zoedepth.utils.config import get_config
 
 
 def _random_crops(img, size, seed, n):
@@ -252,12 +250,11 @@ def my_app(cfg: DictConfig) -> None:
     # dataset_names = ["cityscapes"]
     # dataset_names = ["directory"]
     #dataset_names = ["cocostuff27"]
-    dataset_names = ["pascalvoc"]
-    #img_sets = ["train", "test"] # For NYUv2 use ["train", "test"], otherwise use ["train", "val"]
-    img_sets = ["train", "val"]
-    crop_types = ["five"]
-    crop_ratios = [.5]
-    depth_types = ["zoedepth"] # ["gt", "zoedepth", "midas", "kbr"]
+    dataset_names = [cfg.dataset_name]
+    img_sets = ["train"]
+    crop_types = [cfg.crop_type]
+    crop_ratios = [cfg.crop_ratio]
+    depth_types = [cfg.depth_type]
 
     for crop_ratio in crop_ratios:
         for crop_type in crop_types:

@@ -38,7 +38,7 @@ def my_app(cfg: DictConfig) -> None:
     os.makedirs(join(result_dir, "cluster"), exist_ok=True)
     os.makedirs(join(result_dir, "linear"), exist_ok=True)
 
-    model = LitUnsupervisedSegmenter.load_from_checkpoint(cfg.model_path)
+    model = LitUnsupervisedSegmenter.load_from_checkpoint(cfg.model_path, weights_only=False)
     print(OmegaConf.to_yaml(model.cfg))
 
     dataset = UnlabeledImageFolder(

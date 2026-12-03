@@ -38,16 +38,16 @@ def my_app(cfg: DictConfig) -> None:
     print(data_dir)
     print(cfg.data_dir)
 
-    image_sets = ["train", "val"]
-    dataset_names = ["cocostuff27", "cityscapes", "potsdam"]
-    crop_types = ["five", None]
+    image_sets = ["train"]
+    dataset_names = [cfg.dataset_name]
+    crop_types = [cfg.crop_type]
 
     # Uncomment these lines to run on custom datasets
     #dataset_names = ["directory"]
     #crop_types = [None]
 
     #res = 224 # for dinov2 models, increase to 392 for small and
-    res = 392
+    res = cfg.res
     n_batches = 64 #16
 
     device = ("cuda" if torch.cuda.is_available() else "cpu")
@@ -85,6 +85,7 @@ def my_app(cfg: DictConfig) -> None:
                         transform=get_transform(res, False, "center"),
                         target_transform=get_transform(res, True, "center"),
                         cfg=cfg,
+                        depth_type=cfg.depth_type,
                     )
 
                     batch_size = 128 if cfg.model_type == "vit_small" else 64
@@ -96,7 +97,7 @@ def my_app(cfg: DictConfig) -> None:
                         normed_feats = get_feats(par_model, loader)
                         all_nns = []
                         # Define step size
-                        step = normed_feats.shape[0] // n_batches
+                        step = max(1, normed_feats.shape[0] // n_batches)
                         print(normed_feats.shape)
                         for i in tqdm(range(0, normed_feats.shape[0], step)):
                             torch.cuda.empty_cache() if torch.cuda.is_available() else None

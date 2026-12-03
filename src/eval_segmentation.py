@@ -4,9 +4,7 @@ from collections import defaultdict
 #from multiprocessing import Pool
 from torch.multiprocessing import Pool
 import hydra
-import seaborn as sns
 import torch.multiprocessing
-from crf import dense_crf
 from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import DataLoader
 from tqdm import tqdm
@@ -21,10 +19,13 @@ def plot_cm(histogram, label_cmap, cfg):
     ax = fig.gca()
     hist = histogram.detach().cpu().to(torch.float32)
     hist /= torch.clamp_min(hist.sum(dim=0, keepdim=True), 1)
-    sns.heatmap(hist.t(), annot=False, fmt='g', ax=ax, cmap="Blues", cbar=False)
+    ax.imshow(hist.t(), cmap="Blues")
     ax.set_title('Predicted labels', fontsize=28)
     ax.set_ylabel('True labels', fontsize=28)
-    names = get_class_labels(cfg.dataset_name)
+    if cfg.dataset_name == "directory":
+        names = [str(i) for i in range(cfg.dir_dataset_n_classes)]
+    else:
+        names = get_class_labels(cfg.dataset_name)
     if cfg.extra_clusters:
         names = names + ["Extra"]
     ax.set_xticks(np.arange(0, len(names)) + .5)
@@ -49,6 +50,7 @@ def batch_list(iterable, n=1):
 
 
 def _apply_crf(tup):
+    from crf import dense_crf
     return dense_crf(tup[0], tup[1])
 
 
@@ -85,7 +87,7 @@ def my_app(cfg: DictConfig) -> None:
     for model_path in cfg.model_paths:
         wandb_logger = wandb.init(project="stegodepth-eval", name=name, config=config_dict)
 
-        model = LitUnsupervisedSegmenter.load_from_checkpoint(model_path)
+        model = LitUnsupervisedSegmenter.load_from_checkpoint(model_path, weights_only=False)
         print(OmegaConf.to_yaml(model.cfg))
 
         run_picie = cfg.run_picie and model.cfg.dataset_name == "cocostuff27"
@@ -133,7 +135,7 @@ def my_app(cfg: DictConfig) -> None:
         elif model.cfg.dataset_name == "potsdam":
             all_good_images = [11, 32, 43, 52]
         else:
-            raise ValueError("Unknown Dataset {}".format(model.cfg.dataset_name))
+            all_good_images = []
         batch_nums = torch.tensor([n // (cfg.batch_size * 2) for n in all_good_images])
         batch_offsets = torch.tensor([n % (cfg.batch_size * 2) for n in all_good_images])
 

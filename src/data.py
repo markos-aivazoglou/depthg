@@ -22,7 +22,6 @@ import requests
 import shutil
 import tarfile
 import zipfile
-import h5py
 
 
 def bit_get(val, idx):
@@ -85,8 +84,11 @@ def create_cityscapes_colormap():
 
 
 class DirectoryDataset(Dataset):
-    def __init__(self, root, path, image_set, transform, target_transform):
+    def __init__(self, root, path, image_set, transform, target_transform, return_depth=False, depth_type="zoedepth"):
         super(DirectoryDataset, self).__init__()
+        self.return_depth = return_depth
+        self.depth_type = depth_type
+        self.depth_dir = join(root, "depth", image_set)
         self.split = image_set
         # This was buggy
         # self.dir = join(root, path)
@@ -121,11 +123,15 @@ class DirectoryDataset(Dataset):
         if self.label_files is not None:
             random.seed(seed)
             torch.manual_seed(seed)
-            label = self.target_transform(label)
+            label = self.target_transform(label).squeeze(0)
         else:
             label = torch.zeros(img.shape[1], img.shape[2], dtype=torch.int64) - 1
 
         mask = (label > 0).to(torch.float32)
+        if self.return_depth:
+            stem = os.path.splitext(image_fn)[0]
+            depth = to_tensor(Image.open(join(self.depth_dir, "{}_{}.png".format(stem, self.depth_type))))
+            return img, label, mask, depth
         return img, label, mask
 
     def __len__(self):
@@ -484,10 +490,7 @@ class CityscapesSeg(Dataset):
             path = Path(self.inner_loader.filepaths[index])
             filename = path.stem
             subfolder = path.parent.stem
-            if self.depth_type == "zoedepth":
-                depth_path = join(self.depth_folder_path, subfolder, filename + "_zoedepth.png")
-            else:
-                raise NotImplementedError("Depth type {} not implemented. Available depth types are zoedepth, kbr, midas.".format(self.depth_type))
+            depth_path = join(self.depth_folder_path, subfolder, "{}_{}.png".format(filename, self.depth_type))
 
             depth = Image.open(depth_path)
             depth = to_tensor(depth)
@@ -968,15 +971,20 @@ class ContrastiveSegDataset(Dataset):
             self.n_classes = 3
             dataset_class = PotsdamRaw
             extra_args = dict(coarse_labels=True)
+        elif dataset_name == "directory" and crop_type is not None:
+            self.n_classes = cfg.dir_dataset_n_classes
+            dataset_class = CroppedDataset
+            extra_args = dict(dataset_name="directory", crop_type=crop_type, crop_ratio=cfg.crop_ratio,
+                              return_depth=return_depth, depth_type=depth_type)
         elif dataset_name == "directory":
             self.n_classes = cfg.dir_dataset_n_classes
             dataset_class = DirectoryDataset
-            extra_args = dict(path=cfg.dir_dataset_name)
+            extra_args = dict(path=cfg.dir_dataset_name, return_depth=return_depth, depth_type=depth_type)
         elif dataset_name == "cityscapes" and crop_type is None:
             warnings.warn("Depth cannot be used with cityscapes dataset class when crop_type is None. Ignoring depth.")
             self.n_classes = 27
             dataset_class = CityscapesSeg
-            extra_args = dict(return_depth=return_depth)
+            extra_args = dict(return_depth=return_depth, depth_type=depth_type)
             print(f"DATASET DEBUG: Using {dataset_class} dataset class with crop type {crop_type} and return depth is "
                   f"set to {return_depth}.")
 
@@ -1268,6 +1276,7 @@ def _create_depth_files(mat_file: str, root: str, train_ids: list):
     os.mkdir(os.path.join(root, "test_depth"))
     train_ids = set(train_ids)
 
+    import h5py
     depths = h5py.File(mat_file, "r")["depths"]
     for i in range(len(depths)):
         img = (depths[i] * 1e4).astype(np.uint16).T

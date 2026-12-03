@@ -13,7 +13,7 @@ def main():
     args = parse_args()
     print(args.path)
 
-    model = LitUnsupervisedSegmenter.load_from_checkpoint(args.path)
+    model = LitUnsupervisedSegmenter.load_from_checkpoint(args.path, weights_only=False)
     print(model.cfg)
 
 
