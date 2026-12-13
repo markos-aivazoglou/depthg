@@ -985,6 +985,26 @@ def fps(points, n_samples):
     return th_points[sample_inds], sample_inds
 
 
+def batched_fps_gpu(points, n_samples):
+    """
+    fps() for a batch of point clouds at once, on their device. Makes the same picks as fps(): the first point, then
+    each time the remaining point farthest from those picked (the first one on ties), with the same float32 distances;
+    picked points are masked out instead of deleted.
+    points: [B, N, 3]. Returns the sampled indices, [B, n_samples].
+    """
+    batch = torch.arange(points.shape[0], device=points.device)
+    sample_inds = torch.zeros(points.shape[0], n_samples, dtype=torch.int64, device=points.device)
+    dists = torch.full(points.shape[:2], float("inf"), device=points.device)
+    dists[:, 0] = -float("inf")
+    for i in range(1, n_samples):
+        diff = points[batch, sample_inds[:, i - 1]][:, None, :] - points
+        dist_to_last_added_point = diff[..., 0] ** 2 + diff[..., 1] ** 2 + diff[..., 2] ** 2
+        dists = torch.minimum(dists, dist_to_last_added_point)
+        sample_inds[:, i] = torch.argmax(dists, dim=1)
+        dists[batch, sample_inds[:, i]] = -float("inf")
+    return sample_inds
+
+
 def depth2points(depth, fov=30, far=5.0):
     factor = 2.0 * torch.tan(torch.tensor([fov], dtype=depth.dtype, device=depth.device) / 2.0)
     aspect = depth.size(-2) / depth.size(-1)
@@ -1011,13 +1031,21 @@ def farthest_point_sampling_depth(t: torch.Tensor, depth: torch.Tensor, n_sample
 
     all_coords = []
 
+    if gpu:  # all images at once on the GPU, the same picks as fps()
+        point_clouds = torch.stack([depth2points(depth[i].squeeze(), fov=90).permute(1, 2, 0).reshape(-1, 3)
+                                    for i in range(depth.shape[0])])
+        batched_sampled_inds = batched_fps_gpu(point_clouds, n_samples ** 2)
+
     for i in range(depth.shape[0]):
 
         point_cloud = depth2points(depth[i].squeeze(), fov=90).permute(1, 2, 0).reshape(-1, 3)
         feats = t[i].permute(1, 2, 0).reshape(-1, t.shape[1])
 
         # Sample from the point cloud
-        sampled_points, sampled_inds = fps(point_cloud, n_samples ** 2)
+        if gpu:
+            sampled_inds = batched_sampled_inds[i]
+        else:
+            sampled_points, sampled_inds = fps(point_cloud, n_samples ** 2)
 
         orig_depths = torch.zeros_like(depth[i].squeeze()).reshape(-1)
         orig_depths[sampled_inds] = 1.0
