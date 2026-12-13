@@ -67,6 +67,10 @@ def get_class_labels(dataset_name):
         raise ValueError("Unknown Dataset {}".format(dataset_name))
 
 
+# Three optimizers are stepped per batch: net, linear probe, cluster probe.
+OPTIMIZER_STEPS_PER_BATCH = 3
+
+
 class LitUnsupervisedSegmenter(pl.LightningModule):
     def __init__(self, n_classes, cfg):
         super().__init__()
@@ -351,13 +355,16 @@ class LitUnsupervisedSegmenter(pl.LightningModule):
         """
         Here we can activate different kinds of decays
         """
+        # Lightning 2 counts every optimizer step of manual optimization in global_step (three per batch here),
+        # Lightning 1 counted batches: the schedules below count batches.
+        batch_step = self.global_step // OPTIMIZER_STEPS_PER_BATCH
         # LEGACY before June 23 2023
-        if self.cfg.depth_loss_decay and self.global_step % self.cfg.decay_every_steps == 0 and self.global_step > 0:
+        if self.cfg.depth_loss_decay and batch_step % self.cfg.decay_every_steps == 0 and batch_step > 0:
             self.cfg.depth_feat_weight = self.cfg.depth_feat_weight * self.cfg.depth_loss_decay_factor
             if not self.cfg.fix_depth_feat_shift:
                 self.cfg.depth_feat_shift = self.cfg.depth_feat_shift * self.cfg.depth_loss_decay_factor
 
-        if self.cfg.fps_until_step > 0 and self.global_step >= self.cfg.fps_until_step:
+        if self.cfg.fps_until_step > 0 and batch_step >= self.cfg.fps_until_step:
             self.contrastive_corr_loss_fn.cfg.depth_sampling = "none"
             self.contrastive_corr_loss_fn.cfg.feature_samples = self.cfg.post_fps_samples
 
@@ -366,7 +373,7 @@ class LitUnsupervisedSegmenter(pl.LightningModule):
         # Our SOTA ViT-S results therefore start with a feature sample of 9 instead of 11.
 
         # LEGACY:
-        if self.cfg.fps_sample_decay and self.global_step % self.cfg.fps_sample_decay_every_steps == 0:
+        if self.cfg.fps_sample_decay and batch_step % self.cfg.fps_sample_decay_every_steps == 0:
             self.contrastive_corr_loss_fn.cfg.feature_samples = int(
                 self.contrastive_corr_loss_fn.cfg.feature_samples * self.cfg.fps_sample_decay_factor)
 
@@ -697,11 +704,11 @@ def my_app(cfg: DictConfig) -> None:
     trainer = Trainer(
         log_every_n_steps=cfg.scalar_log_freq,
         logger=tb_logger,
-        max_steps=cfg.max_steps,
+        max_steps=cfg.max_steps * OPTIMIZER_STEPS_PER_BATCH,
         callbacks=[
             ModelCheckpoint(
                 dirpath=join(checkpoint_dir, name),
-                every_n_train_steps=5,
+                every_n_train_steps=cfg.checkpoint_every_steps * OPTIMIZER_STEPS_PER_BATCH,
                 save_top_k=2,
                 save_last=True,
                 monitor=monitor,

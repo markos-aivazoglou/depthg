@@ -126,6 +126,7 @@ reset_probe_steps: ~
 n_images: 5
 scalar_log_freq: 10
 checkpoint_freq: 50
+checkpoint_every_steps: 400  # batches between checkpoints (was every 5 steps)
 val_freq: 100
 hist_freq: 100
 
